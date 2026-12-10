@@ -5,7 +5,11 @@ import {
 	handleDelegationRequired,
 	REQUEST_KEY_RESERVATION_TTL_SECONDS
 } from '../src/handle-delegation-required.js';
-import { parseDelegationCertificate, UINT64_MAX } from '@forestrie/delegation-cose';
+import { parseDelegationCertificate } from '@forestrie/delegation-cose';
+import { UINT64_MAX } from '../src/delegation/signed-window.js';
+import { secp256k1 } from '@noble/curves/secp256k1';
+import { keccak_256 } from '@noble/hashes/sha3';
+import { base64ToBytes, bytesToBase64 } from '../src/bytes.js';
 import { MemorySeenStore } from '../src/dedup/seen-store.js';
 import { KeyRegistry } from '../src/signer/key-registry.js';
 import type { JwksResolver } from '../src/webhook/jwks-resolver.js';
@@ -15,6 +19,7 @@ import {
 	generateDelegatedPublicKeyCbor,
 	generateTestKs256Root,
 	generateWebhookSigningKeyPair,
+	recoverOnchainSignerAddress,
 	signWebhookBody,
 	TEST_LOG_ID
 } from './test-helpers.js';
@@ -608,6 +613,118 @@ describe('handleDelegationRequired', () => {
 		const body = (await response.json()) as { ok?: boolean; error?: string };
 		expect(body).toEqual({ ok: false, error: 'delegation signing failed' });
 		expect(await seenStore.has(requestKey)).toBe(false);
+	});
+});
+
+describe('on-chain delegation signature', () => {
+	// The coordinator 400s an advance certificate without onchainSignature and
+	// verifies it whenever present, so every submit must carry one that
+	// recovers to the root signer over the SAME window as the certificate.
+	it.each([
+		{ name: 'windowed demand', windowed: true, start: '0', end: String(8n + ADVANCE_HORIZON_SPAN) },
+		{
+			name: 'window-less (advance) demand',
+			windowed: false,
+			start: String(ADVANCE_MMR_START),
+			end: String(ADVANCE_HORIZON_SPAN)
+		}
+	])('submits onchainSignature recovering to the root: $name', async ({ windowed, start, end }) => {
+		const root = await generateTestKs256Root();
+		const delegatedPublicKeyCbor = await generateDelegatedPublicKeyCbor();
+		const { privateKey, publicJwk } = await generateWebhookSigningKeyPair();
+
+		let submitted: { onchainSignature?: string; mmrStart?: string; mmrEnd?: string } = {};
+		const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+			submitted = JSON.parse(String(init?.body));
+			return new Response(JSON.stringify({ ok: true }), { status: 200 });
+		});
+
+		const full = buildDelegationRequiredEvent({
+			root,
+			delegatedPublicKeyCbor,
+			requestKey: `onchain-${windowed}`
+		});
+		const { mmrStart, mmrEnd, ...windowless } = full;
+		void mmrStart;
+		void mmrEnd;
+		const eventBody = JSON.stringify(windowed ? full : windowless);
+
+		const response = await handleDelegationRequired(
+			await signedWebhookRequest({ eventBody, privateKey }),
+			{
+				jwksResolver: createJwksResolver(publicJwk),
+				keyRegistry: new KeyRegistry(operatorKeysJson(root)),
+				seenStore: new MemorySeenStore(),
+				...TEST_AGENT_DEPS,
+				fetchImpl,
+				nowSeconds: NOW
+			}
+		);
+
+		expect(response.status).toBe(200);
+		expect(submitted.mmrStart).toBe(start);
+		expect(submitted.mmrEnd).toBe(end);
+		expect(typeof submitted.onchainSignature).toBe('string');
+		expect(
+			recoverOnchainSignerAddress(submitted.onchainSignature!, {
+				logIdHex: TEST_LOG_ID,
+				mmrStart: BigInt(submitted.mmrStart!),
+				mmrEnd: BigInt(submitted.mmrEnd!),
+				delegatedPublicKeyCbor
+			})
+		).toBe(root.rootSignerAddress);
+	});
+
+	it('returns 502 and clears the reservation when the on-chain signature fails', async () => {
+		const root = await generateTestKs256Root();
+		const delegatedPublicKeyCbor = await generateDelegatedPublicKeyCbor();
+		const { privateKey, publicJwk } = await generateWebhookSigningKeyPair();
+		const seenStore = new MemorySeenStore();
+		const signerUrl = 'http://signer.test/v1/sign';
+		const keys = JSON.stringify({
+			[TEST_LOG_ID]: {
+				alg: 'KS256',
+				rootSignerAddress: root.rootSignerAddress,
+				kind: 'remote',
+				signerUrl,
+				keyRef: 'remote-key-ref'
+			}
+		});
+		const privateKeyBytes = Uint8Array.from(Buffer.from(root.privateKeyHex, 'hex'));
+		let signCalls = 0;
+		const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+			if (String(input) !== signerUrl) throw new Error(`unexpected fetch: ${String(input)}`);
+			signCalls += 1;
+			// First call (certificate) succeeds; second (on-chain proof) fails.
+			if (signCalls > 1) return new Response('boom', { status: 500 });
+			const body = JSON.parse(String(init?.body)) as { sigStructure: string };
+			const hash = keccak_256(base64ToBytes(body.sigStructure));
+			const sig = secp256k1.sign(hash, privateKeyBytes, { lowS: true });
+			const out = new Uint8Array(65);
+			out.set(sig.toCompactRawBytes(), 0);
+			out[64] = sig.recovery ?? 0;
+			return new Response(JSON.stringify({ signature: bytesToBase64(out) }), { status: 200 });
+		});
+		const eventBody = JSON.stringify(
+			buildDelegationRequiredEvent({ root, delegatedPublicKeyCbor, requestKey: 'onchain-fail' })
+		);
+
+		const response = await handleDelegationRequired(
+			await signedWebhookRequest({ eventBody, privateKey }),
+			{
+				jwksResolver: createJwksResolver(publicJwk),
+				keyRegistry: new KeyRegistry(keys),
+				seenStore,
+				...TEST_AGENT_DEPS,
+				fetchImpl,
+				nowSeconds: NOW
+			}
+		);
+
+		expect(response.status).toBe(502);
+		expect(await response.json()).toEqual({ ok: false, error: 'delegation signing failed' });
+		expect(await seenStore.has('onchain-fail')).toBe(false);
+		expect(signCalls).toBe(2);
 	});
 });
 

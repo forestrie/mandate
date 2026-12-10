@@ -238,6 +238,27 @@ export async function handleDelegationRequired(
 		throw error;
 	}
 
+	// The coordinator rejects an advance certificate without this proof and
+	// verifies it whenever present, so it covers the exact window and key the
+	// certificate does.
+	let onchainSignature: Uint8Array;
+	try {
+		onchainSignature = await signer.signOnchainDelegation({
+			logIdHex32: event.logId,
+			mmrStart,
+			mmrEnd,
+			delegatedPublicKeyCbor: base64ToBytes(event.delegatedPublicKey)
+		});
+	} catch (error) {
+		console.error(
+			'signer_failed signOnchainDelegation',
+			error instanceof Error ? (error.stack ?? error.message) : String(error)
+		);
+		await deps.seenStore.clear(event.requestKey);
+		logDelegationOutcome(event, 'signer_failed');
+		return jsonResponse(502, { ok: false, error: 'delegation signing failed' });
+	}
+
 	const submitResponse = await submitDelegationCertificate({
 		certificateSubmitUrl: event.certificateSubmitUrl,
 		coordinatorUpstreamUrl: deps.coordinatorUpstreamUrl,
@@ -246,6 +267,7 @@ export async function handleDelegationRequired(
 		mmrEnd,
 		delegatedPublicKeyBase64: event.delegatedPublicKey,
 		certificate,
+		onchainSignature,
 		fetchImpl: deps.fetchImpl
 	});
 

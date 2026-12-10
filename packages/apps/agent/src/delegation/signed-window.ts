@@ -13,7 +13,8 @@
  * canonical CBOR uint64.
  */
 
-import { UINT64_MAX } from '@forestrie/delegation-cose';
+/** Largest uint64; `@forestrie/delegation-cose` no longer exports it. */
+export const UINT64_MAX = (1n << 64n) - 1n;
 
 /** Start of every window the agent signs. */
 export const ADVANCE_MMR_START = 0n;

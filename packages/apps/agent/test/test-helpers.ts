@@ -1,14 +1,11 @@
+import { encodeCborDeterministic } from '@forestrie/encoding';
 import { secp256k1 } from '@noble/curves/secp256k1';
 import { keccak_256 } from '@noble/hashes/sha3';
 import {
-	COSE_CRV,
-	COSE_CRV_P256,
-	COSE_KTY,
-	COSE_KTY_EC2,
-	COSE_X,
-	COSE_Y,
 	verifyDelegationCertificateKs256,
-	encodeIntKeyCbor
+	buildOnchainDelegationToBeSignedKs256,
+	decodeDelegatedCoseKeyFromBytes,
+	parseDelegatedCoseKeyFromPayload
 } from '@forestrie/delegation-cose';
 import type { DelegationRequiredEvent } from '@mandate/coordinator-types';
 import { bytesToBase64 } from '../src/bytes.js';
@@ -42,12 +39,13 @@ export async function generateDelegatedPublicKeyCbor(): Promise<Uint8Array> {
 	const raw = new Uint8Array(
 		(await crypto.subtle.exportKey('raw', keyPair.publicKey)) as ArrayBuffer
 	);
-	return encodeIntKeyCbor(
+	return encodeCborDeterministic(
 		new Map<number, unknown>([
-			[COSE_KTY, COSE_KTY_EC2],
-			[COSE_CRV, COSE_CRV_P256],
-			[COSE_X, raw.slice(1, 33)],
-			[COSE_Y, raw.slice(33, 65)]
+			// COSE_Key: kty=EC2, crv=P-256, x, y.
+			[1, 2],
+			[-1, 1],
+			[-2, raw.slice(1, 33)],
+			[-3, raw.slice(33, 65)]
 		])
 	);
 }
@@ -130,4 +128,36 @@ export async function assertCertificateVerifies(
 	const certificate = Uint8Array.from(atob(certificateB64), (c) => c.charCodeAt(0));
 	const ok = await verifyDelegationCertificateKs256(certificate, rootSignerAddressBytes);
 	if (!ok) throw new Error('certificate verification failed');
+}
+
+/**
+ * Recover the 0x-address that signed an on-chain delegation proof: keccak256
+ * of the KS256 Sig_structure, signature 65-byte r‖s‖v with v the recovery id.
+ */
+export function recoverOnchainSignerAddress(
+	signatureB64: string,
+	scope: {
+		logIdHex: string;
+		mmrStart: bigint;
+		mmrEnd: bigint;
+		delegatedPublicKeyCbor: Uint8Array;
+	}
+): string {
+	const signature = Uint8Array.from(atob(signatureB64), (c) => c.charCodeAt(0));
+	if (signature.length !== 65) throw new Error('onchainSignature must be 65 bytes');
+	const delegated = parseDelegatedCoseKeyFromPayload(
+		decodeDelegatedCoseKeyFromBytes(scope.delegatedPublicKeyCbor)
+	);
+	const { sigStructureBytes } = buildOnchainDelegationToBeSignedKs256({
+		logIdHex: scope.logIdHex,
+		mmrStart: scope.mmrStart,
+		mmrEnd: scope.mmrEnd,
+		delegatedKeyX: delegated.x,
+		delegatedKeyY: delegated.y
+	});
+	const pub = secp256k1.Signature.fromCompact(signature.slice(0, 64))
+		.addRecoveryBit(signature[64])
+		.recoverPublicKey(keccak_256(sigStructureBytes))
+		.toRawBytes(false);
+	return `0x${Buffer.from(keccak_256(pub.slice(1)).slice(-20)).toString('hex')}`;
 }
