@@ -720,7 +720,7 @@ describe('on-chain delegation signature', () => {
 	it.each([
 		{
 			name: 'the signer call fails',
-			respond: (_sig: Uint8Array) => new Response('boom', { status: 500 })
+			respond: () => new Response('boom', { status: 500 })
 		},
 		{
 			name: 'the signature is high-s (malleable twin)',
