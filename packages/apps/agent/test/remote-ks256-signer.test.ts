@@ -6,7 +6,7 @@ import { base64ToBytes } from '../src/bytes.js';
 import {
 	generateDelegatedPublicKeyCbor,
 	generateTestKs256Root,
-	recoverOnchainSignerAddress,
+	assertOnchainSignatureVerifies,
 	TEST_LOG_ID
 } from './test-helpers.js';
 import { keccak_256 } from '@noble/hashes/sha3';
@@ -121,14 +121,11 @@ describe('RemoteKs256Signer', () => {
 		expect(body.rootSignerAddress).toBe(root.rootSignerAddress);
 		expect(signature).toHaveLength(65);
 		// The posted bytes are the on-chain Sig_structure, not the certificate's.
-		expect(
-			recoverOnchainSignerAddress(Buffer.from(signature).toString('base64'), {
-				logIdHex: TEST_LOG_ID,
-				mmrStart: 1n,
-				mmrEnd: 2n,
-				delegatedPublicKeyCbor
-			})
-		).toBe(root.rootSignerAddress);
+		await assertOnchainSignatureVerifies(
+			Buffer.from(signature).toString('base64'),
+			{ logIdHex: TEST_LOG_ID, mmrStart: 1n, mmrEnd: 2n, delegatedPublicKeyCbor },
+			root.rootSignerAddressBytes
+		);
 	});
 
 	it('default fetchImpl routes to the global fetch (no injected impl)', async () => {

@@ -3,7 +3,7 @@ import { secp256k1 } from '@noble/curves/secp256k1';
 import { keccak_256 } from '@noble/hashes/sha3';
 import {
 	verifyDelegationCertificateKs256,
-	buildOnchainDelegationToBeSignedKs256,
+	verifyOnchainDelegationSignatureKs256,
 	decodeDelegatedCoseKeyFromBytes,
 	parseDelegatedCoseKeyFromPayload
 } from '@forestrie/delegation-cose';
@@ -131,33 +131,33 @@ export async function assertCertificateVerifies(
 }
 
 /**
- * Recover the 0x-address that signed an on-chain delegation proof: keccak256
- * of the KS256 Sig_structure, signature 65-byte r‖s‖v with v the recovery id.
+ * Assert an on-chain delegation proof passes the coordinator's own check
+ * (low-s, 65-byte r‖s‖v, recovers to the root) over the given scope.
  */
-export function recoverOnchainSignerAddress(
+export async function assertOnchainSignatureVerifies(
 	signatureB64: string,
 	scope: {
 		logIdHex: string;
 		mmrStart: bigint;
 		mmrEnd: bigint;
 		delegatedPublicKeyCbor: Uint8Array;
-	}
-): string {
+	},
+	rootSignerAddressBytes: Uint8Array
+): Promise<void> {
 	const signature = Uint8Array.from(atob(signatureB64), (c) => c.charCodeAt(0));
-	if (signature.length !== 65) throw new Error('onchainSignature must be 65 bytes');
 	const delegated = parseDelegatedCoseKeyFromPayload(
 		decodeDelegatedCoseKeyFromBytes(scope.delegatedPublicKeyCbor)
 	);
-	const { sigStructureBytes } = buildOnchainDelegationToBeSignedKs256({
-		logIdHex: scope.logIdHex,
-		mmrStart: scope.mmrStart,
-		mmrEnd: scope.mmrEnd,
-		delegatedKeyX: delegated.x,
-		delegatedKeyY: delegated.y
-	});
-	const pub = secp256k1.Signature.fromCompact(signature.slice(0, 64))
-		.addRecoveryBit(signature[64])
-		.recoverPublicKey(keccak_256(sigStructureBytes))
-		.toRawBytes(false);
-	return `0x${Buffer.from(keccak_256(pub.slice(1)).slice(-20)).toString('hex')}`;
+	const ok = await verifyOnchainDelegationSignatureKs256(
+		{
+			logIdHex: scope.logIdHex,
+			mmrStart: scope.mmrStart,
+			mmrEnd: scope.mmrEnd,
+			delegatedKeyX: delegated.x,
+			delegatedKeyY: delegated.y
+		},
+		signature,
+		rootSignerAddressBytes
+	);
+	if (!ok) throw new Error('on-chain signature verification failed');
 }
