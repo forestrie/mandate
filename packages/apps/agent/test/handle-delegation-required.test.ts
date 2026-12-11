@@ -675,7 +675,24 @@ describe('on-chain delegation signature', () => {
 		).toBe(root.rootSignerAddress);
 	});
 
-	it('returns 502 and clears the reservation when the on-chain signature fails', async () => {
+	// A remote signer's on-chain proof is checked before submit, as the
+	// certificate is: the coordinator would 400 a signature it cannot verify.
+	it.each([
+		{
+			name: 'the signer call fails',
+			respond: (_sig: Uint8Array) => new Response('boom', { status: 500 })
+		},
+		{
+			name: 'the signature is high-s (malleable twin)',
+			respond: (sig: Uint8Array) => {
+				const s = BigInt(`0x${Buffer.from(sig.slice(32, 64)).toString('hex')}`);
+				const high = new Uint8Array(sig);
+				high.set(Buffer.from((secp256k1.CURVE.n - s).toString(16).padStart(64, '0'), 'hex'), 32);
+				high[64] = sig[64]! ^ 1;
+				return new Response(JSON.stringify({ signature: bytesToBase64(high) }), { status: 200 });
+			}
+		}
+	])('returns 502 and clears the reservation when $name', async ({ respond }) => {
 		const root = await generateTestKs256Root();
 		const delegatedPublicKeyCbor = await generateDelegatedPublicKeyCbor();
 		const { privateKey, publicJwk } = await generateWebhookSigningKeyPair();
@@ -695,14 +712,14 @@ describe('on-chain delegation signature', () => {
 		const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
 			if (String(input) !== signerUrl) throw new Error(`unexpected fetch: ${String(input)}`);
 			signCalls += 1;
-			// First call (certificate) succeeds; second (on-chain proof) fails.
-			if (signCalls > 1) return new Response('boom', { status: 500 });
 			const body = JSON.parse(String(init?.body)) as { sigStructure: string };
 			const hash = keccak_256(base64ToBytes(body.sigStructure));
 			const sig = secp256k1.sign(hash, privateKeyBytes, { lowS: true });
 			const out = new Uint8Array(65);
 			out.set(sig.toCompactRawBytes(), 0);
 			out[64] = sig.recovery ?? 0;
+			// First call (certificate) succeeds; second (on-chain proof) is bad.
+			if (signCalls > 1) return respond(out);
 			return new Response(JSON.stringify({ signature: bytesToBase64(out) }), { status: 200 });
 		});
 		const eventBody = JSON.stringify(

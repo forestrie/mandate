@@ -1,6 +1,7 @@
-import { DecimalUint64Error } from '@forestrie/delegation-cose';
+import { DecimalUint64Error, verifyOnchainDelegationSignatureKs256 } from '@forestrie/delegation-cose';
 import { parseMmrRange, type DelegationRequiredEvent } from '@mandate/coordinator-types';
-import { base64ToBytes } from './bytes.js';
+import { base64ToBytes, parseEthAddress } from './bytes.js';
+import { onchainDelegationInputFor } from './signer/onchain-delegation-input.js';
 import { submitDelegationCertificate } from './coordinator/submit-certificate.js';
 import type { DelegationDemand } from './delegation/delegation-demand.js';
 import { signedWindowFor } from './delegation/signed-window.js';
@@ -256,6 +257,24 @@ export async function handleDelegationRequired(
 		);
 		await deps.seenStore.clear(event.requestKey);
 		logDelegationOutcome(event, 'signer_failed');
+		return jsonResponse(502, { ok: false, error: 'delegation signing failed' });
+	}
+
+	// Defense in depth against a misbehaving signer, as for the certificate:
+	// the coordinator's check (low-s, recovery to the root) must pass here.
+	const onchainVerified = await verifyOnchainDelegationSignatureKs256(
+		onchainDelegationInputFor({
+			logIdHex32: event.logId,
+			mmrStart,
+			mmrEnd,
+			delegatedPublicKeyCbor: base64ToBytes(event.delegatedPublicKey)
+		}),
+		onchainSignature,
+		parseEthAddress(descriptor.rootSignerAddress)
+	);
+	if (!onchainVerified) {
+		await deps.seenStore.clear(event.requestKey);
+		logDelegationOutcome(event, 'certificate_rejected');
 		return jsonResponse(502, { ok: false, error: 'delegation signing failed' });
 	}
 
