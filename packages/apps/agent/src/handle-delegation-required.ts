@@ -1,4 +1,7 @@
-import { DecimalUint64Error, verifyOnchainDelegationSignatureKs256 } from '@forestrie/delegation-cose';
+import {
+	DecimalUint64Error,
+	verifyOnchainDelegationSignatureKs256
+} from '@forestrie/delegation-cose';
 import { parseMmrRange, type DelegationRequiredEvent } from '@mandate/coordinator-types';
 import { base64ToBytes, parseEthAddress } from './bytes.js';
 import { onchainDelegationInputFor } from './signer/onchain-delegation-input.js';
