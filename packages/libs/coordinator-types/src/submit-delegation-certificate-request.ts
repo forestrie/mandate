@@ -9,6 +9,11 @@ export interface SubmitDelegationCertificateRequest {
 	delegatedPublicKey: string;
 	/** Base64-encoded delegation certificate |certificate| COSE Sign1 bytes */
 	certificate: string;
+	/**
+	 * Base64 65-byte on-chain delegation proof `r‖s‖v` over the same window and
+	 * delegated key. Required for advance certificates; verified when present.
+	 */
+	onchainSignature?: string;
 	issuedAt: number;
 	expiresAt: number;
 }

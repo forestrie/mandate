@@ -6,6 +6,7 @@ import { base64ToBytes } from '../src/bytes.js';
 import {
 	generateDelegatedPublicKeyCbor,
 	generateTestKs256Root,
+	assertOnchainSignatureVerifies,
 	TEST_LOG_ID
 } from './test-helpers.js';
 import { keccak_256 } from '@noble/hashes/sha3';
@@ -67,6 +68,64 @@ describe('RemoteKs256Signer', () => {
 		expect(body.keyRef).toBe('test-key-ref');
 		expect(body.rootSignerAddress).toBe(root.rootSignerAddress);
 		expect(body.sigStructure.length).toBeGreaterThan(0);
+	});
+
+	it('signOnchainDelegation POSTs the on-chain Sig_structure and returns the signature', async () => {
+		const root = await generateTestKs256Root();
+		const delegatedPublicKeyCbor = await generateDelegatedPublicKeyCbor();
+		let capturedInit: RequestInit | undefined;
+		let capturedUrl = '';
+		const privateKey = Uint8Array.from(Buffer.from(root.privateKeyHex, 'hex'));
+		const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+			capturedUrl = String(input);
+			capturedInit = init;
+			const body = JSON.parse(String(init?.body)) as SignRequest;
+			const signature = signRecoverableLowS(
+				keccak_256(base64ToBytes(body.sigStructure)),
+				privateKey
+			);
+			return new Response(
+				JSON.stringify({ signature: Buffer.from(signature).toString('base64') }),
+				{
+					status: 200
+				}
+			);
+		});
+		const signer = new RemoteKs256Signer(
+			{
+				alg: 'KS256',
+				rootSignerAddress: root.rootSignerAddress,
+				kind: 'remote',
+				signerUrl: 'https://signer.example/v1/sign',
+				keyRef: 'test-key-ref'
+			},
+			'bearer-token-123',
+			fetchImpl
+		);
+
+		const signature = await signer.signOnchainDelegation({
+			logIdHex32: TEST_LOG_ID,
+			mmrStart: 1n,
+			mmrEnd: 2n,
+			delegatedPublicKeyCbor
+		});
+
+		expect(capturedUrl).toBe('https://signer.example/v1/sign');
+		expect(capturedInit?.method).toBe('POST');
+		expect((capturedInit?.headers as Record<string, string>).Authorization).toBe(
+			'Bearer bearer-token-123'
+		);
+		const body = JSON.parse(String(capturedInit?.body)) as SignRequest;
+		expect(body.logId).toBe(TEST_LOG_ID);
+		expect(body.keyRef).toBe('test-key-ref');
+		expect(body.rootSignerAddress).toBe(root.rootSignerAddress);
+		expect(signature).toHaveLength(65);
+		// The posted bytes are the on-chain Sig_structure, not the certificate's.
+		await assertOnchainSignatureVerifies(
+			Buffer.from(signature).toString('base64'),
+			{ logIdHex: TEST_LOG_ID, mmrStart: 1n, mmrEnd: 2n, delegatedPublicKeyCbor },
+			root.rootSignerAddressBytes
+		);
 	});
 
 	it('default fetchImpl routes to the global fetch (no injected impl)', async () => {

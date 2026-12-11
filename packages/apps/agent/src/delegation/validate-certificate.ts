@@ -1,8 +1,6 @@
-import { decodeCborDeterministic } from '@forestrie/encoding';
 import {
 	decodeCoseSign1Parts,
 	decodeDelegatedCoseKeyFromBytes,
-	normalizeIntKeyedMap,
 	parseDelegatedCoseKeyFromPayload,
 	parseDelegationCertificate,
 	PAYLOAD_DELEGATED_KEY,
@@ -65,7 +63,7 @@ export async function assertCertificateCoversEvent(opts: {
 		decodeDelegatedCoseKeyFromBytes(base64ToBytes(opts.event.delegatedPublicKey))
 	);
 	const { payloadBytes } = decodeCoseSign1Parts(opts.certificate);
-	const payloadMap = normalizeIntKeyedMap(decodeCborDeterministic(payloadBytes));
+	const payloadMap = decodeDelegatedCoseKeyFromBytes(payloadBytes);
 	const certKey = parseDelegatedCoseKeyFromPayload(payloadMap.get(PAYLOAD_DELEGATED_KEY));
 	if (!bytesEqual(expectedKey.x, certKey.x) || !bytesEqual(expectedKey.y, certKey.y)) {
 		throw new CertificateValidationError(
