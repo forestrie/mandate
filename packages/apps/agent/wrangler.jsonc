@@ -3,7 +3,10 @@
 	"name": "mandate-agent",
 	"main": "src/index.ts",
 	"compatibility_date": "2025-04-01",
-	"compatibility_flags": ["nodejs_compat"],
+	// global_fetch_strictly_public: the agent fetches each log's signerUrl,
+	// usually mandate-signer on this account's workers.dev. Cloudflare answers
+	// that fetch with error 1042 unless it goes out by the public route.
+	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
 	"vars": {
 		"COORDINATOR_UPSTREAM_URL": "http://localhost:8793"
 	},
