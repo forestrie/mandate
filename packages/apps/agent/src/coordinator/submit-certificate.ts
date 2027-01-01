@@ -10,6 +10,8 @@ export async function submitDelegationCertificate(opts: {
 	mmrEnd: bigint;
 	delegatedPublicKeyBase64: string;
 	certificate: Uint8Array;
+	/** 65-byte r‖s‖v on-chain delegation proof; the coordinator requires it for advance certificates. */
+	onchainSignature: Uint8Array;
 	fetchImpl?: typeof fetch;
 }): Promise<Response> {
 	const allowedOrigin = new URL(opts.coordinatorUpstreamUrl).origin;
@@ -23,6 +25,7 @@ export async function submitDelegationCertificate(opts: {
 		mmrEnd: formatDecimalUint64(opts.mmrEnd),
 		delegatedPublicKey: opts.delegatedPublicKeyBase64,
 		certificate: bytesToBase64(opts.certificate),
+		onchainSignature: bytesToBase64(opts.onchainSignature),
 		issuedAt: info.issuedAt,
 		expiresAt: info.expiresAt
 	};
@@ -44,6 +47,7 @@ export async function submitDelegationMaterial(opts: {
 	mmrEnd: bigint;
 	delegatedPublicKeyBase64: string;
 	certificate: Uint8Array;
+	onchainSignature: Uint8Array;
 	fetchImpl?: typeof fetch;
 }): Promise<Response> {
 	void opts.coordinatorAppToken;
@@ -55,6 +59,7 @@ export async function submitDelegationMaterial(opts: {
 		mmrEnd: opts.mmrEnd,
 		delegatedPublicKeyBase64: opts.delegatedPublicKeyBase64,
 		certificate: opts.certificate,
+		onchainSignature: opts.onchainSignature,
 		fetchImpl: opts.fetchImpl
 	});
 }

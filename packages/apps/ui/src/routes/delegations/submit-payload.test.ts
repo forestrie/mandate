@@ -1,14 +1,6 @@
+import { encodeCborDeterministic } from '@forestrie/encoding';
 import { describe, expect, it } from 'vitest';
-import {
-	buildDelegationCertificateKs256,
-	encodeIntKeyCbor,
-	COSE_CRV,
-	COSE_CRV_P256,
-	COSE_KTY,
-	COSE_KTY_EC2,
-	COSE_X,
-	COSE_Y
-} from '@forestrie/delegation-cose';
+import { buildDelegationCertificateKs256 } from '@forestrie/delegation-cose';
 import { secp256k1 } from '@noble/curves/secp256k1';
 import { keccak_256 } from '@noble/hashes/sha3';
 import type { PendingDelegation } from '$lib/coordinator/pending-delegation.js';
@@ -38,12 +30,12 @@ describe('buildSubmitCertificateBodyFromCert', () => {
 			'verify'
 		]);
 		const raw = new Uint8Array(await crypto.subtle.exportKey('raw', keyPair.publicKey));
-		const delegatedPublicKeyCbor = encodeIntKeyCbor(
+		const delegatedPublicKeyCbor = encodeCborDeterministic(
 			new Map<number, unknown>([
-				[COSE_KTY, COSE_KTY_EC2],
-				[COSE_CRV, COSE_CRV_P256],
-				[COSE_X, raw.slice(1, 33)],
-				[COSE_Y, raw.slice(33, 65)]
+				[1, 2],
+				[-1, 1],
+				[-2, raw.slice(1, 33)],
+				[-3, raw.slice(33, 65)]
 			])
 		);
 		const issuedAt = 1_700_000_300;

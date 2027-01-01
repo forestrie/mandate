@@ -8,7 +8,8 @@
  * MMR indices are uint64 end to end (FOR-613).
  */
 
-import { UINT64_MAX } from '@forestrie/delegation-cose';
+/** Largest uint64; `@forestrie/delegation-cose` no longer exports it. */
+export const UINT64_MAX = (1n << 64n) - 1n;
 
 /** Distance past the demanded end the console signs. */
 export const ADVANCE_HORIZON_SPAN = 65535n;

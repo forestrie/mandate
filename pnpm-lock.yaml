@@ -45,8 +45,8 @@ importers:
   packages/apps/agent:
     dependencies:
       '@forestrie/delegation-cose':
-        specifier: ^0.5.0
-        version: 0.5.0
+        specifier: ^0.9.0
+        version: 0.9.0
       '@forestrie/encoding':
         specifier: ^0.10.0
         version: 0.10.0
@@ -98,8 +98,11 @@ importers:
         specifier: ^4.20260228.0
         version: 4.20260524.1
       '@forestrie/delegation-cose':
-        specifier: ^0.5.0
-        version: 0.5.0
+        specifier: ^0.9.0
+        version: 0.9.0
+      '@forestrie/encoding':
+        specifier: ^0.10.0
+        version: 0.10.0
       '@types/node':
         specifier: ^22
         version: 22.19.19
@@ -178,8 +181,8 @@ importers:
   packages/apps/ui:
     dependencies:
       '@forestrie/delegation-cose':
-        specifier: ^0.5.0
-        version: 0.5.0
+        specifier: ^0.9.0
+        version: 0.9.0
       '@forestrie/deploy-core':
         specifier: ^0.7.0
         version: 0.7.0(typescript@6.0.3)(zod@3.25.76)
@@ -269,8 +272,8 @@ importers:
   packages/libs/coordinator-types:
     dependencies:
       '@forestrie/delegation-cose':
-        specifier: ^0.5.0
-        version: 0.5.0
+        specifier: ^0.9.0
+        version: 0.9.0
     devDependencies:
       typescript:
         specifier: ^6.0.2
@@ -789,14 +792,17 @@ packages:
     resolution: {integrity: sha512-rZAP3aVgB9ds9KOeUSL+zZ21hPmo8dh6fnIFwRQj5EAZl9gzR7wxYbYXYysAM8CTqGmUGyp2S4kUdV17MnGuWQ==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@forestrie/delegation-cose@0.5.0':
-    resolution: {integrity: sha512-YPG2A47w4rgbvyiNmvfNXYH9NbD7eWEta0rpl3jS6+CIQs46Mqrc7CSA8SLhhx1GnV37H+uQvsYFeDSdimTNMQ==}
+  '@forestrie/delegation-cose@0.9.0':
+    resolution: {integrity: sha512-APBIpQEGa8CXRhcWhcayLG+XV+Z1DeJbI9zh/jc860l+hdj2/iL+4d2ndppiGrqV2ibCyVxx327wQ0kU11L5Tw==}
 
   '@forestrie/deploy-core@0.7.0':
     resolution: {integrity: sha512-VVk3QN26bGKggB8QO2vSKj6UGBY+84h0Y8QmC2YqwoG3eZYkd3of04jwCCXz8jFdv6hSaBxwhx/v7Ve+3/zuTg==}
 
   '@forestrie/encoding@0.10.0':
     resolution: {integrity: sha512-3/nPSy654HmcLOwFgKbxXzMlzy6cWmqqR6FKJnGIrOTBWyP1U5jddFtrCOCRp7BPBJLHL1dfOtbWQs2ITB7yYw==}
+
+  '@forestrie/encoding@0.17.0':
+    resolution: {integrity: sha512-4WTaln6deGlLzT4FbMx0YJiDI6i7J93goIJrS4vr0dYXWNLHYnhU2TuiYpm60hprzHveLm7DCXGRt6AiszFXXg==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2754,9 +2760,9 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@forestrie/delegation-cose@0.5.0':
+  '@forestrie/delegation-cose@0.9.0':
     dependencies:
-      '@forestrie/encoding': 0.10.0
+      '@forestrie/encoding': 0.17.0
       '@noble/curves': 1.9.7
       '@noble/hashes': 1.8.0
 
@@ -2779,6 +2785,10 @@ snapshots:
       - zod
 
   '@forestrie/encoding@0.10.0':
+    dependencies:
+      '@noble/curves': 1.9.7
+
+  '@forestrie/encoding@0.17.0':
     dependencies:
       '@noble/curves': 1.9.7
 

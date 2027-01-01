@@ -1,11 +1,14 @@
 import {
 	buildDelegationCertificateKs256WithSigner,
+	buildOnchainDelegationToBeSignedKs256,
 	type DelegationInput
 } from '@forestrie/delegation-cose';
 import type { SignRequest } from '@mandate/signer-contract';
 import { base64ToBytes, bytesToBase64, parseEthAddress } from '../bytes.js';
 import type { LogSignerDescriptor } from './log-signer-descriptor.js';
 import type { DelegationSigner } from './delegation-signer.js';
+import { onchainDelegationInputFor } from './onchain-delegation-input.js';
+import type { OnchainDelegationRequest } from './onchain-delegation-request.js';
 import { resolveRemoteBearerToken } from './resolve-remote-bearer.js';
 
 /**
@@ -40,6 +43,13 @@ export class RemoteKs256Signer implements DelegationSigner {
 			rootSignerAddress,
 			(sigStructureBytes) => this.signRemote(input.logIdHex32, sigStructureBytes)
 		);
+	}
+
+	async signOnchainDelegation(request: OnchainDelegationRequest): Promise<Uint8Array> {
+		const { sigStructureBytes } = buildOnchainDelegationToBeSignedKs256(
+			onchainDelegationInputFor(request)
+		);
+		return this.signRemote(request.logIdHex32, sigStructureBytes);
 	}
 
 	private async signRemote(logIdHex32: string, sigStructureBytes: Uint8Array): Promise<Uint8Array> {

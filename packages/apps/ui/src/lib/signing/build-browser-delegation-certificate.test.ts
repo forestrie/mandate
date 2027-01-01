@@ -1,20 +1,14 @@
+import { encodeCborDeterministic } from '@forestrie/encoding';
 import { describe, expect, it } from 'vitest';
 import {
 	buildDelegationCertificateKs256,
 	verifyDelegationCertificateKs256,
 	parseDelegationCertificate,
-	UINT64_MAX,
-	encodeIntKeyCbor,
-	COSE_CRV,
-	COSE_CRV_P256,
-	COSE_KTY,
-	COSE_KTY_EC2,
-	COSE_X,
-	COSE_Y,
 	type DelegationInput
 } from '@forestrie/delegation-cose';
 import { secp256k1 } from '@noble/curves/secp256k1';
 import { keccak_256 } from '@noble/hashes/sha3';
+import { UINT64_MAX } from './signed-window.js';
 import type { PendingDelegation } from '$lib/coordinator/pending-delegation.js';
 import { buildSubmitCertificateBodyFromCert } from '../../routes/delegations/submit-payload.js';
 import {
@@ -40,12 +34,13 @@ async function generateDelegatedPublicKeyCbor(): Promise<Uint8Array> {
 		'verify'
 	]);
 	const raw = new Uint8Array(await crypto.subtle.exportKey('raw', keyPair.publicKey));
-	return encodeIntKeyCbor(
+	return encodeCborDeterministic(
 		new Map<number, unknown>([
-			[COSE_KTY, COSE_KTY_EC2],
-			[COSE_CRV, COSE_CRV_P256],
-			[COSE_X, raw.slice(1, 33)],
-			[COSE_Y, raw.slice(33, 65)]
+			// COSE_Key: kty=EC2, crv=P-256, x, y.
+			[1, 2],
+			[-1, 1],
+			[-2, raw.slice(1, 33)],
+			[-3, raw.slice(33, 65)]
 		])
 	);
 }

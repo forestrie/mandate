@@ -1,14 +1,11 @@
+import { encodeCborDeterministic } from '@forestrie/encoding';
 import { secp256k1 } from '@noble/curves/secp256k1';
 import { keccak_256 } from '@noble/hashes/sha3';
 import {
-	COSE_CRV,
-	COSE_CRV_P256,
-	COSE_KTY,
-	COSE_KTY_EC2,
-	COSE_X,
-	COSE_Y,
 	verifyDelegationCertificateKs256,
-	encodeIntKeyCbor
+	verifyOnchainDelegationSignatureKs256,
+	decodeDelegatedCoseKeyFromBytes,
+	parseDelegatedCoseKeyFromPayload
 } from '@forestrie/delegation-cose';
 import type { DelegationRequiredEvent } from '@mandate/coordinator-types';
 import { bytesToBase64 } from '../src/bytes.js';
@@ -42,12 +39,13 @@ export async function generateDelegatedPublicKeyCbor(): Promise<Uint8Array> {
 	const raw = new Uint8Array(
 		(await crypto.subtle.exportKey('raw', keyPair.publicKey)) as ArrayBuffer
 	);
-	return encodeIntKeyCbor(
+	return encodeCborDeterministic(
 		new Map<number, unknown>([
-			[COSE_KTY, COSE_KTY_EC2],
-			[COSE_CRV, COSE_CRV_P256],
-			[COSE_X, raw.slice(1, 33)],
-			[COSE_Y, raw.slice(33, 65)]
+			// COSE_Key: kty=EC2, crv=P-256, x, y.
+			[1, 2],
+			[-1, 1],
+			[-2, raw.slice(1, 33)],
+			[-3, raw.slice(33, 65)]
 		])
 	);
 }
@@ -130,4 +128,36 @@ export async function assertCertificateVerifies(
 	const certificate = Uint8Array.from(atob(certificateB64), (c) => c.charCodeAt(0));
 	const ok = await verifyDelegationCertificateKs256(certificate, rootSignerAddressBytes);
 	if (!ok) throw new Error('certificate verification failed');
+}
+
+/**
+ * Assert an on-chain delegation proof passes the coordinator's own check
+ * (low-s, 65-byte r‖s‖v, recovers to the root) over the given scope.
+ */
+export async function assertOnchainSignatureVerifies(
+	signatureB64: string,
+	scope: {
+		logIdHex: string;
+		mmrStart: bigint;
+		mmrEnd: bigint;
+		delegatedPublicKeyCbor: Uint8Array;
+	},
+	rootSignerAddressBytes: Uint8Array
+): Promise<void> {
+	const signature = Uint8Array.from(atob(signatureB64), (c) => c.charCodeAt(0));
+	const delegated = parseDelegatedCoseKeyFromPayload(
+		decodeDelegatedCoseKeyFromBytes(scope.delegatedPublicKeyCbor)
+	);
+	const ok = await verifyOnchainDelegationSignatureKs256(
+		{
+			logIdHex: scope.logIdHex,
+			mmrStart: scope.mmrStart,
+			mmrEnd: scope.mmrEnd,
+			delegatedKeyX: delegated.x,
+			delegatedKeyY: delegated.y
+		},
+		signature,
+		rootSignerAddressBytes
+	);
+	if (!ok) throw new Error('on-chain signature verification failed');
 }
